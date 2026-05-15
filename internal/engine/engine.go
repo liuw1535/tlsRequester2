@@ -31,6 +31,8 @@ type Engine struct {
 	seq        atomic.Uint64
 }
 
+const defaultBrowserUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+
 func New(cfg requester.ClientConfig) *Engine {
 	cfg.ApplyDefaults()
 	maxConcurrency := cfg.MaxConcurrency
@@ -341,7 +343,37 @@ func (e *Engine) prepareRequest(req requester.Request) requester.Request {
 		req.Method = http.MethodGet
 	}
 	req.Method = strings.ToUpper(req.Method)
+	e.applyBrowserHeaderDefaults(&req)
 	return req
+}
+
+func (e *Engine) applyBrowserHeaderDefaults(req *requester.Request) {
+	if !isBrowserProfile(req.EffectiveTLSProfile(e.cfg.DefaultTLSProfile)) {
+		return
+	}
+	if req.Headers == nil {
+		req.Headers = requester.HeaderMap{}
+	}
+	h := http.Header(req.Headers)
+	if firstHeader(h, "User-Agent") == "" {
+		h.Set("User-Agent", defaultBrowserUA)
+	}
+	if firstHeader(h, "Accept") == "" {
+		h.Set("Accept", "*/*")
+	}
+	if firstHeader(h, "Accept-Language") == "" {
+		h.Set("Accept-Language", "en-US,en;q=0.9")
+	}
+	req.Headers = requester.HeaderMap(h)
+}
+
+func isBrowserProfile(name string) bool {
+	switch strings.ReplaceAll(strings.ToLower(strings.TrimSpace(name)), "-", "_") {
+	case "chrome", "chrome_120", "chrome_120+", "chrome_124", "edge":
+		return true
+	default:
+		return false
+	}
 }
 
 func (e *Engine) nextRequestID() string {

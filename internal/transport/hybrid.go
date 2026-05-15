@@ -19,8 +19,11 @@ import (
 )
 
 type HybridTransport struct {
-	h1        *http.Transport
-	h2        *http2.Transport
+	h1 *http.Transport
+	h2 interface {
+		http.RoundTripper
+		CloseIdleConnections()
+	}
 	h2Enabled bool
 }
 
@@ -69,13 +72,21 @@ func NewHybrid(opts Options) *HybridTransport {
 		IdleConnTimeout:       time.Duration(pool.IdleConnTimeoutMS) * time.Millisecond,
 		ResponseHeaderTimeout: opts.Timeouts.ResponseHeaderTimeout(),
 	}
-	h2 := &http2.Transport{
-		DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
-			return h2Dialer.DialTLSContext(ctx, network, addr)
-		},
-		DisableCompression: !opts.Request.AutoDecompress,
-		ReadIdleTimeout:    30 * time.Second,
-		PingTimeout:        15 * time.Second,
+	var h2 interface {
+		http.RoundTripper
+		CloseIdleConnections()
+	}
+	if useBrowserH2(opts.Request, opts.Profile) {
+		h2 = newBrowserH2Transport(h2Dialer, opts.Request.AutoDecompress)
+	} else {
+		h2 = &http2.Transport{
+			DialTLSContext: func(ctx context.Context, network, addr string, _ *tls.Config) (net.Conn, error) {
+				return h2Dialer.DialTLSContext(ctx, network, addr)
+			},
+			DisableCompression: !opts.Request.AutoDecompress,
+			ReadIdleTimeout:    30 * time.Second,
+			PingTimeout:        15 * time.Second,
+		}
 	}
 	return &HybridTransport{
 		h1:        h1,
@@ -108,6 +119,31 @@ func withALPN(opts utlsdialer.Options, alpn []string, require string) utlsdialer
 	return opts
 }
 
+func useBrowserH2(req requester.Request, profile fingerprint.Profile) bool {
+	n := normalizeProfileName(req.HTTP2Profile)
+	if n == "golang" || n == "go" || n == "default" {
+		return false
+	}
+	if n == "chrome" || n == "chrome_120" || n == "chrome_124" || n == "edge" {
+		return true
+	}
+	if n != "" {
+		return false
+	}
+	switch profile.Name {
+	case "chrome", "edge":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeProfileName(name string) string {
+	name = strings.TrimSpace(strings.ToLower(name))
+	name = strings.ReplaceAll(name, "-", "_")
+	return name
+}
+
 func CacheKey(cfg requester.ClientConfig, req requester.Request, timeouts requester.Timeouts, profile fingerprint.Profile, proxyURL *url.URL, insecure bool) string {
 	var b strings.Builder
 	write := func(s string) {
@@ -119,6 +155,8 @@ func CacheKey(cfg requester.ClientConfig, req requester.Request, timeouts reques
 	write(profile.Name)
 	write(req.SNI)
 	write(strconv.FormatBool(req.DisableHTTP2))
+	write(normalizeProfileName(req.HTTP2Profile))
+	write(normalizeProfileName(req.HeaderOrderProfile))
 	write(strconv.FormatBool(req.AutoDecompress))
 	write(strconv.FormatBool(insecure))
 	if proxyURL != nil {

@@ -175,7 +175,16 @@ curl -N -X POST http://127.0.0.1:9443/v1/request \
 }
 ```
 
-当前实现已使用 uTLS 控制 ClientHello 和 ALPN。HTTP/2 SETTINGS、pseudo-header 顺序和 header 顺序的浏览器级精细伪装是后续增强点。
+当前实现已使用 uTLS 控制 ClientHello 和 ALPN。
+
+Chrome / Edge TLS profile 默认会同时启用 Chrome 风格的 HTTP/2 profile，包括 SETTINGS 顺序和值、初始 WINDOW_UPDATE、pseudo-header 顺序和常用浏览器请求头默认值。需要回退到 Go 标准 HTTP/2 行为时，可以显式设置：
+
+```js
+const resp = await tlsRequester.get('https://example.com', {
+  tlsProfile: 'chrome',
+  http2Profile: 'golang',
+});
+```
 
 ## 6. 超时参数
 
