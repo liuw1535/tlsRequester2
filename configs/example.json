@@ -1,0 +1,27 @@
+{
+  "listen": "127.0.0.1:9443",
+  "auth_token": "",
+  "client": {
+    "dns": {
+      "servers": ["1.1.1.1:53", "8.8.8.8:53"],
+      "timeout_ms": 5000
+    },
+    "default_tls_profile": "chrome",
+    "timeouts": {
+      "connect_timeout_ms": 10000,
+      "tls_timeout_ms": 10000,
+      "response_header_timeout_ms": 30000,
+      "stream_idle_timeout_ms": 60000,
+      "total_timeout_ms": 0
+    },
+    "pool": {
+      "max_idle_conns": 1024,
+      "max_idle_conns_per_host": 64,
+      "max_conns_per_host": 256,
+      "idle_conn_timeout_ms": 90000,
+      "disable_keepalive": false
+    },
+    "max_concurrency": 1024,
+    "insecure_skip_verify": false
+  }
+}
